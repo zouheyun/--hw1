@@ -1,0 +1,19 @@
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual environment
+venv/
+.venv/
+env/
+.env
+
+# IDE and editor folders
+.vscode/
+.idea/
+
+# Secrets and credentials file (非常重要!)
+# 如果你把API Key写在这个文件里，一定不要提交
+secrets.ini
+config.py
+*.env
