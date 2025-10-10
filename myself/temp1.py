@@ -1,6 +1,10 @@
 from typing import List, Dict, Optional
 from datetime import datetime
 import json
+import os
+from openai import OpenAI
+from dotenv import load_dotenv
+load_dotenv() 
 
 class ConversationManager:
     """对话管理器"""
@@ -18,7 +22,7 @@ class ConversationManager:
             'total_exchanges': 0
         }
 
-    def add_mesasge(self, role: str, content: str, metadata: Optional[Dict] = None):
+    def add_message(self, role: str, content: str, metadata: Optional[Dict] = None):
 
         message = {
             'role': role,
@@ -45,12 +49,12 @@ class ConversationManager:
         if len(other_messages) > self.max_history:
             other_messages = other_messages[-self.max_history:]
 
-        while self.__estimate_tokens(system_messages + other_messages) > self.max_tokens and other_messsages:
+        while self._estimate_tokens(system_messages + other_messages) > self.max_tokens and other_messages:
             other_messages.pop(0)
         
         self.messages = system_messages + other_messages
 
-    def __estimate_tokens(self, messages: List[Dict[str,str]]) -> int:
+    def _estimate_tokens(self, messages: List[Dict[str,str]]) -> int:
 
         total_text = ' '.join([msg['content'] for msg in messages])
         chinese_chars = len([c for c in total_text if '\u4e00' <= c <= '\u9fff'])
@@ -61,6 +65,7 @@ class ConversationManager:
     def get_messages(self) -> List[Dict[str,str]]:
 
         return [{'role': msg['role'], 'content': msg['content']} for msg in self.messages]
+    
     def save_to_file(self, filename: str):
 
         data = {
@@ -79,19 +84,71 @@ class ConversationManager:
 
 
 
+###主程序###
+def main():
+    client = OpenAI(
 
+        api_key=os.getenv("DASHSCOPE_API_KEY"),
+        base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
 
+    )
 
+    conversation= ConversationManager()
+    history_file = "conversation_history.json"
 
+    # 在创建新对话之前，尝试加载历史记录
+    should_load = input("你想要加载历史对话吗? (Y/n): ")
+    load_succesfully = False
+    if should_load.lower() != 'n':
+        try:
+            conversation.load_from_file(history_file)
+            print(f"成功从 '{history_file}' 加载历史对话。")
+            load_succesfully = True
 
+        except FileNotFoundError:
+            print("未找到历史对话文件，将开始新对话。")
 
-        if user_id not in self.conversations:
-            self.conversations[user_id] = []
-        self.conversations[user_id].append(message)
+    if not load_succesfully:
+        initial_system_message = "You are a helpful assistant."
+        conversation.add_message('system', initial_system_message) 
 
-    def get_conversation(self, user_id):
-        return self.conversations.get(user_id, [])
+    print("\n欢迎使用阿里云通义千问大模型。")
+    print("特殊命令: /history (查看历史), exit (退出)")
 
-    def clear_conversation(self, user_id):
-        if user_id in self.conversations:
-            del self.conversations[user_id]
+    while True:
+        usermessage = input("User:")
+        #print(usermessage)
+
+        if usermessage.lower() == "exit":
+            conversation.save_to_file("conversation_history.json")
+            print(f"对话已保存到 '{history_file}'。")
+            bull2 = input("你想要report bug或者建议吗?(Y/n): ")
+            if bull2.lower() != 'n' :
+                feedback = input("请输入文本: ")
+                with open('feedback.txt', 'w', encoding='utf-8') as f:
+                    f.write(feedback)
+                print("你的反馈已保存到feedback.txt中。")
+            break
+
+        elif usermessage.lower() == "/history":
+            print("历史对话:")
+            for msg in conversation.get_messages():
+                print(f"{msg['role']}: {msg['content']}")
+            print("----- 以上是历史对话 -----")
+
+        else:
+            conversation.add_message('user', usermessage)
+
+            completion = client.chat.completions.create(
+                # 模型列表：https://help.aliyun.com/zh/model-studio/getting-started/models
+                #qwen-max/plus/flash/coder
+                model = "qwen-flash", 
+                messages = conversation.get_messages()
+            )
+
+            response = completion.choices[0].message.content
+            print(f'assistant: {response}')
+            conversation.add_message('assistant', response)
+
+if __name__ == "__main__":
+    main()
